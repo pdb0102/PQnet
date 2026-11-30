@@ -193,6 +193,36 @@ namespace PQnet.test {
 			Assert.IsNotNull(error);
 		}
 
+		[TestMethod]
+		public void TestSlhDsaGenerateKeyPairWithNullSeed() {
+			SlhDsaBase slhdsa;
+			byte[] public_key;
+			byte[] private_key;
+			byte[] other_private_key;
+			string error;
+
+			slhdsa = new SlhDsaShake_128f();
+
+			Assert.IsTrue(slhdsa.GenerateKeyPair(out public_key, out private_key, null, out error), error);
+			Assert.IsNull(error);
+			Assert.AreEqual(slhdsa.PublicKeyBytes, public_key.Length);
+			Assert.AreEqual(slhdsa.PrivateKeyBytes, private_key.Length);
+
+			Assert.IsTrue(slhdsa.GenerateKeyPair(out _, out other_private_key, null, out error), error);
+			CollectionAssert.AreNotEqual(private_key, other_private_key, "Two key pairs generated without a seed are the same");
+		}
+
+		[TestMethod]
+		public void TestSlhDsaGenerateKeyPairSeedLengthMessage() {
+			SlhDsaBase slhdsa;
+			string error;
+
+			slhdsa = new SlhDsaShake_128f();
+
+			Assert.IsFalse(slhdsa.GenerateKeyPair(out _, out _, new byte[16], out error));
+			StringAssert.Contains(error, "48");
+		}
+
 		private static MlKemBase GetMlKem(string algorithm) {
 			switch (algorithm) {
 				case "ML-KEM-512":
