@@ -72,6 +72,7 @@ namespace PQnet.test {
 			MlKemBase mlkem;
 			byte[] ct;
 			byte[] ss;
+			string error;
 
 			test_vectors = AcvpMlKem.LoadEncapDecapVectors("ML_KEM.encapDecap.prompt.json", "ML_KEM.encapDecap.expectedResults.json");
 
@@ -94,8 +95,19 @@ namespace PQnet.test {
 							CollectionAssert.AreEqual(test_case.SecretKeyBytes, ss, $"TestGroup {test_group.TgId}, TestCase {test_case.TcId}, {test_vectors.TestGroups[i].ParameterSet} {test_group.Function}: Secret Key mismatch");
 							break;
 						case "decapsulation":
-							mlkem.crypto_kem_dec(out ss, test_case.CiphertextBytes, test_group.DecapsulationKeyBytes);
+							mlkem.crypto_kem_dec(out ss, test_case.CiphertextBytes, test_case.DecapsulationKeyBytes ?? test_group.DecapsulationKeyBytes);
 							CollectionAssert.AreEqual(test_case.SecretKeyBytes, ss, $"TestGroup {test_group.TgId}, TestCase {test_case.TcId}, {test_vectors.TestGroups[i].ParameterSet} {test_group.Function}: Secret Key mismatch");
+							break;
+						case "encapsulationkeycheck":
+							Assert.AreEqual(test_case.TestPassed, mlkem.CheckEncapsulationKey(test_case.EncapsulationKeyBytes, out error), $"TestGroup {test_group.TgId}, TestCase {test_case.TcId}, {test_vectors.TestGroups[i].ParameterSet} {test_group.Function}: {error}");
+							Assert.AreEqual(test_case.TestPassed, mlkem.Encapsulate(test_case.EncapsulationKeyBytes, out _, out _, out error), $"TestGroup {test_group.TgId}, TestCase {test_case.TcId}, {test_vectors.TestGroups[i].ParameterSet} {test_group.Function}: Encapsulate: {error}");
+							break;
+						case "decapsulationkeycheck":
+							Assert.AreEqual(test_case.TestPassed, mlkem.CheckDecapsulationKey(test_case.DecapsulationKeyBytes, out error), $"TestGroup {test_group.TgId}, TestCase {test_case.TcId}, {test_vectors.TestGroups[i].ParameterSet} {test_group.Function}: {error}");
+							Assert.AreEqual(test_case.TestPassed, mlkem.Decapsulate(test_case.DecapsulationKeyBytes, new byte[mlkem.CiphertextBytes], out _, out error), $"TestGroup {test_group.TgId}, TestCase {test_case.TcId}, {test_vectors.TestGroups[i].ParameterSet} {test_group.Function}: Decapsulate: {error}");
+							break;
+						default:
+							Assert.Fail($"TestGroup {test_group.TgId}: function {test_group.Function} is not known");
 							break;
 					}
 					Debug.WriteLine($"TestGroup {test_group.TgId}, TestCase {test_case.TcId}, {test_vectors.TestGroups[i].ParameterSet} {test_group.Function}: Passed");
