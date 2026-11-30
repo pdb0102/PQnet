@@ -110,5 +110,30 @@ namespace PQnet.test.AVCP {
 				return Utilities.HexToBytes(SecretKey, out _);
 			}
 		}
+
+		/// <summary>
+		/// The decapsulation key
+		/// </summary>
+		[DataMember(Name = "dk")]
+		public string DecapsulationKey { get; set; }
+
+		/// <summary>
+		/// <see cref="DecapsulationKey"/> as a byte array
+		/// </summary>
+		[IgnoreDataMember]
+		public byte[] DecapsulationKeyBytes {
+			get {
+				if (DecapsulationKey == null) {
+					return null;
+				}
+				return Utilities.HexToBytes(DecapsulationKey, out _);
+			}
+		}
+
+		/// <summary>
+		/// Whether the key of a key check test case passes the check, or <c>null</c> for the other test cases
+		/// </summary>
+		[DataMember(Name = "testPassed")]
+		public bool? TestPassed { get; set; }
 	}
 }

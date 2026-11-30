@@ -96,6 +96,9 @@ namespace PQnet.test.AVCP {
 					if (prompt.Tests[i].EncapsulationKey == null) {
 						prompt.Tests[i].EncapsulationKey = expected.Tests[j].EncapsulationKey;
 					}
+					if (prompt.Tests[i].TestPassed == null) {
+						prompt.Tests[i].TestPassed = expected.Tests[j].TestPassed;
+					}
 				}
 			}
 		}

@@ -70,8 +70,12 @@ namespace PQnet {
 			if ((seed != null) && (seed.Length != (3 * n))) {
 				public_key = null;
 				private_key = null;
-				error = $"Seed must be {n} bytes long";
+				error = $"Seed must be {3 * n} bytes long";
 				return false;
+			}
+
+			if (seed == null) {
+				Rng.randombytes(out seed, 3 * n);
 			}
 
 			sk_seed = new byte[n];

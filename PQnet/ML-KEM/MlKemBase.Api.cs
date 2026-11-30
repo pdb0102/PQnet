@@ -21,7 +21,10 @@
 // SOFTWARE.
 //
 
+using System;
 using System.Security.Cryptography;
+
+using PQnet.Digest;
 
 namespace PQnet {
 	/// <summary>
@@ -96,10 +99,12 @@ namespace PQnet {
 		/// <param name="public_key">The public (encapsulation) key to use</param>
 		/// <param name="shared_secret_key">Receives the shared secret key</param>
 		/// <param name="ciphertext">Receives the ciphertet</param>
-		/// <exception cref="CryptographicException">The public (encapsulation) key length did not match the required <see cref="PublicKeyBytes"/></exception>
+		/// <exception cref="CryptographicException">The public (encapsulation) key did not pass the check of <see cref="CheckEncapsulationKey"/></exception>
 		public void Encapsulate(byte[] public_key, out byte[] shared_secret_key, out byte[] ciphertext) {
-			if (public_key.Length != PublicKeyBytes) {
-				throw new CryptographicException($"Public (encapsulation) key must be {PublicKeyBytes} bytes long");
+			string error;
+
+			if (!CheckEncapsulationKey(public_key, out error)) {
+				throw new CryptographicException(error);
 			}
 			crypto_kem_enc(out ciphertext, out shared_secret_key, public_key);
 		}
@@ -112,11 +117,13 @@ namespace PQnet {
 		/// <param name="ciphertext">Receives the ciphertet</param>
 		/// <param name="error">Receives an error description, or <c>null</c></param>
 		/// <returns><c>true</c> on success, <c>false</c> otherwise</returns>
+		/// <remarks>
+		/// The public (encapsulation) key must pass the check of <see cref="CheckEncapsulationKey"/>.
+		/// </remarks>
 		public bool Encapsulate(byte[] public_key, out byte[] shared_secret_key, out byte[] ciphertext, out string error) {
-			if (public_key.Length != PublicKeyBytes) {
+			if (!CheckEncapsulationKey(public_key, out error)) {
 				shared_secret_key = null;
 				ciphertext = null;
-				error = $"Public (encapsulation) key must be {PublicKeyBytes} bytes long";
 				return false;
 			}
 
@@ -132,10 +139,16 @@ namespace PQnet {
 		/// <param name="private_key">The private (decapsulation) key to use</param>
 		/// <param name="ciphertext">The ciphertext</param>
 		/// <param name="shared_secret_key">Receives the shared_secret key</param>
-		/// <exception cref="CryptographicException">The private (decapsulation) key length did not match the required <see cref="PrivateKeyBytes"/></exception>
+		/// <exception cref="CryptographicException">The private (decapsulation) key did not pass the check of <see cref="CheckDecapsulationKey"/>,
+		/// or the ciphertext length did not match the required <see cref="CiphertextBytes"/></exception>
 		public void Decapsulate(byte[] private_key, byte[] ciphertext, out byte[] shared_secret_key) {
-			if (private_key.Length != PrivateKeyBytes) {
-				throw new CryptographicException($"Private (decapsulation) key must be {PrivateKeyBytes} long");
+			string error;
+
+			if (!CheckDecapsulationKey(private_key, out error)) {
+				throw new CryptographicException(error);
+			}
+			if ((ciphertext == null) || (ciphertext.Length != CiphertextBytes)) {
+				throw new CryptographicException($"Ciphertext must be {CiphertextBytes} bytes long");
 			}
 			crypto_kem_dec(out shared_secret_key, ciphertext, private_key);
 		}
@@ -148,14 +161,92 @@ namespace PQnet {
 		/// <param name="shared_secret_key">Receives the shared_secret key</param>
 		/// <param name="error">Receives an error description, or <c>null</c></param>
 		/// <returns><c>true</c> on success, <c>false</c> otherwise</returns>
+		/// <remarks>
+		/// The private (decapsulation) key must pass the check of <see cref="CheckDecapsulationKey"/>, and the ciphertext
+		/// must be <see cref="CiphertextBytes"/> bytes long.
+		/// </remarks>
 		public bool Decapsulate(byte[] private_key, byte[] ciphertext, out byte[] shared_secret_key, out string error) {
-			if (private_key.Length != PrivateKeyBytes) {
+			if (!CheckDecapsulationKey(private_key, out error)) {
 				shared_secret_key = null;
-				error = $"Private (decapsulation) key must be {PrivateKeyBytes} long";
+				return false;
+			}
+
+			if ((ciphertext == null) || (ciphertext.Length != CiphertextBytes)) {
+				shared_secret_key = null;
+				error = $"Ciphertext must be {CiphertextBytes} bytes long";
 				return false;
 			}
 
 			crypto_kem_dec(out shared_secret_key, ciphertext, private_key);
+
+			error = null;
+			return true;
+		}
+
+		/// <summary>
+		/// Checks a public (encapsulation) key as FIPS 203 section 7.2 requires before the key is used: the key has the length
+		/// of the parameter set, and every coefficient it holds is below the modulus (the modulus check).
+		/// </summary>
+		/// <param name="public_key">The public (encapsulation) key to check</param>
+		/// <param name="error">Receives an error description, or <c>null</c></param>
+		/// <returns><c>true</c> if the key passed the check, <c>false</c> otherwise</returns>
+		/// <remarks>
+		/// Both overloads of Encapsulate do this check on every call.
+		/// </remarks>
+		public bool CheckEncapsulationKey(byte[] public_key, out string error) {
+			int low;
+			int high;
+
+			if ((public_key == null) || (public_key.Length != PublicKeyBytes)) {
+				error = $"Public (encapsulation) key must be {PublicKeyBytes} bytes long";
+				return false;
+			}
+
+			// ByteEncode12(ByteDecode12(ek[0:384k])) is ek[0:384k] exactly when every 12-bit field is below q
+			for (int i = 0; i < KYBER_POLYVECBYTES; i += 3) {
+				low = public_key[i] | ((public_key[i + 1] & 0x0F) << 8);
+				high = (public_key[i + 1] >> 4) | (public_key[i + 2] << 4);
+				if ((low >= KYBER_Q) || (high >= KYBER_Q)) {
+					error = "Public (encapsulation) key is not valid, it holds a coefficient that is not below the modulus";
+					return false;
+				}
+			}
+
+			error = null;
+			return true;
+		}
+
+		/// <summary>
+		/// Checks a private (decapsulation) key as FIPS 203 section 7.3 requires before the key is used: the key has the length
+		/// of the parameter set, and the hash it holds is the hash of the encapsulation key it holds (the hash check).
+		/// </summary>
+		/// <param name="private_key">The private (decapsulation) key to check</param>
+		/// <param name="error">Receives an error description, or <c>null</c></param>
+		/// <returns><c>true</c> if the key passed the check, <c>false</c> otherwise</returns>
+		/// <remarks>
+		/// Both overloads of Decapsulate do this check on every call.
+		/// </remarks>
+		public bool CheckDecapsulationKey(byte[] private_key, out string error) {
+			byte[] encapsulation_key;
+			byte[] hash;
+			int hash_offset;
+
+			if ((private_key == null) || (private_key.Length != PrivateKeyBytes)) {
+				error = $"Private (decapsulation) key must be {PrivateKeyBytes} bytes long";
+				return false;
+			}
+
+			encapsulation_key = new byte[KYBER_PUBLICKEYBYTES];
+			Array.Copy(private_key, KYBER_INDCPA_SECRETKEYBYTES, encapsulation_key, 0, KYBER_PUBLICKEYBYTES);
+			hash = Sha3_256.ComputeHash(encapsulation_key, KYBER_PUBLICKEYBYTES);
+
+			hash_offset = KYBER_SECRETKEYBYTES - (2 * KYBER_SYMBYTES);
+			for (int i = 0; i < KYBER_SYMBYTES; i++) {
+				if (hash[i] != private_key[hash_offset + i]) {
+					error = "Private (decapsulation) key is not valid, the hash it holds is not the hash of the encapsulation key it holds";
+					return false;
+				}
+			}
 
 			error = null;
 			return true;

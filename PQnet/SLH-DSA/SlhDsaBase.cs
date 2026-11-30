@@ -735,7 +735,7 @@ namespace PQnet {
 			SplitSk(sk, out sk_seed, out sk_prf, out pk_seed, out pk_root);
 
 			adrs = GetAddress();
-			if (!Deterministic) {
+			if (!Deterministic && (addrnd != null)) {
 				opt_rand = addrnd;
 			} else {
 				opt_rand = pk_seed;
