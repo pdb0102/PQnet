@@ -223,6 +223,48 @@ namespace PQnet.test {
 			StringAssert.Contains(error, "48");
 		}
 
+		[TestMethod]
+		public void TestSlhDsaSignWithoutAdditionalRandomness() {
+			SlhDsaBase slhdsa;
+			byte[] public_key;
+			byte[] private_key;
+			byte[] message;
+			byte[] signature;
+			byte[] deterministic_signature;
+
+			message = new byte[] { 1, 2, 3 };
+			slhdsa = new SlhDsaShake_128f(false);
+			slhdsa.GenerateKeyPair(out public_key, out private_key);
+
+			// FIPS 205 algorithm 19: without additional randomness, opt_rand is PK.seed, the deterministic variant
+			signature = slhdsa.slh_sign(message, null, private_key, null);
+			Assert.IsTrue(slhdsa.slh_verify(message, signature, null, public_key));
+
+			deterministic_signature = new SlhDsaShake_128f(true).slh_sign(message, null, private_key, null);
+			CollectionAssert.AreEqual(deterministic_signature, signature);
+		}
+
+		[TestMethod]
+		public void TestMlDsaHashSignWithoutAdditionalRandomness() {
+			MlDsaBase mldsa;
+			byte[] public_key;
+			byte[] private_key;
+			byte[] message;
+			byte[] signature;
+			byte[] zero_rnd_signature;
+
+			message = new byte[] { 1, 2, 3 };
+			mldsa = new MlDsa44(false);
+			mldsa.GenerateKeyPair(out public_key, out private_key);
+
+			// FIPS 204 algorithm 4: without additional randomness, rnd is 32 zero bytes, the deterministic variant
+			signature = mldsa.hash_ml_sign(private_key, message, null, PreHashFunction.SHA512, null);
+			Assert.IsTrue(mldsa.hash_ml_verify(message, signature, null, PreHashFunction.SHA512, public_key));
+
+			zero_rnd_signature = mldsa.hash_ml_sign(private_key, message, null, PreHashFunction.SHA512, new byte[32]);
+			CollectionAssert.AreEqual(zero_rnd_signature, signature);
+		}
+
 		private static MlKemBase GetMlKem(string algorithm) {
 			switch (algorithm) {
 				case "ML-KEM-512":

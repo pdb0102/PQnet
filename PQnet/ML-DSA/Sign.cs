@@ -643,6 +643,9 @@ namespace PQnet {
 			if (ctx == null) {
 				ctx = empty_ctx;
 			}
+			if (addrnd == null) {
+				addrnd = null_rnd;
+			}
 			if (ctx.Length > 255) {
 				throw new ArgumentException("Context too long");
 			}
